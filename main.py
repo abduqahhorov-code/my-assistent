@@ -4,6 +4,7 @@ import asyncio
 import logging
 import qrcode
 from telethon import TelegramClient, events
+from telethon.sessions import StringSession
 from telethon.tl.types import User
 from telethon.errors import SessionPasswordNeededError
 
@@ -25,7 +26,12 @@ logging.basicConfig(
 logger = logging.getLogger("PersonalAssistant")
 
 # Telethon mijozini yaratish
-client = TelegramClient(config.SESSION_NAME, config.API_ID, config.API_HASH)
+telegram_session = (
+    StringSession(config.TELEGRAM_SESSION_STRING)
+    if config.TELEGRAM_SESSION_STRING
+    else config.SESSION_NAME
+)
+client = TelegramClient(telegram_session, config.API_ID, config.API_HASH)
 
 # Har bir shaxsiy chat bo'yicha kutish navbati va holati
 pending_batches: dict[int, list] = {}
@@ -387,6 +393,11 @@ async def ensure_authorized():
     """
     await client.connect()
     if not await client.is_user_authorized():
+        if os.getenv("RENDER") or config.TELEGRAM_SESSION_STRING:
+            raise RuntimeError(
+                "Telegram session topilmadi. Render uchun TELEGRAM_SESSION_STRING "
+                "environment variable sozlang."
+            )
         print("\n" + "-" * 50)
         print("Telegram akkauntga kirish usulini tanlang:")
         print("1. QR-kod orqali (Tavsiya etiladi - kod/SMS kutish shart emas!)")
@@ -466,6 +477,8 @@ async def main():
     logger.info(f"Ish vaqti: {config.OWNER_WORK_HOURS}")
     logger.info(f"Javob berishdan oldingi kutish vaqti: {config.REPLY_DELAY_SECONDS} soniya")
 
+    health_server = await _start_health_server()
+
     # Telegram mijozini avtorizatsiya qilish
     await ensure_authorized()
 
@@ -473,7 +486,36 @@ async def main():
     logger.info(f"Muvaffaqiyatli ulandi! Akkaunt: {me.first_name} (@{me.username}) | Telefon: +{me.phone}")
     logger.info("Keluvchi xabarlar kutilmoqda... (To'xtatish uchun Ctrl+C bosing)")
 
-    await client.run_until_disconnected()
+    try:
+        await client.run_until_disconnected()
+    finally:
+        health_server.close()
+        await health_server.wait_closed()
+
+
+async def _health_handler(reader, writer):
+    """Render/UptimeRobot uchun minimal health endpoint."""
+    try:
+        await reader.read(2048)
+        response = (
+            "HTTP/1.1 200 OK\r\n"
+            "Content-Type: text/plain; charset=utf-8\r\n"
+            "Content-Length: 2\r\n"
+            "Connection: close\r\n\r\n"
+            "OK"
+        )
+        writer.write(response.encode("ascii"))
+        await writer.drain()
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
+async def _start_health_server():
+    port = int(os.getenv("PORT", "10000"))
+    server = await asyncio.start_server(_health_handler, "0.0.0.0", port)
+    logger.info(f"Health server ishga tushdi: 0.0.0.0:{port}")
+    return server
 
 if __name__ == "__main__":
     try:

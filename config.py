@@ -11,6 +11,7 @@ load_dotenv(BASE_DIR / ".env")
 API_ID = int(os.getenv("TELEGRAM_API_ID", "0"))
 API_HASH = os.getenv("TELEGRAM_API_HASH", "")
 SESSION_NAME = os.getenv("SESSION_NAME", "assistant_session")
+TELEGRAM_SESSION_STRING = os.getenv("TELEGRAM_SESSION_STRING", "").strip()
 
 # Gemini sozlamalari
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
