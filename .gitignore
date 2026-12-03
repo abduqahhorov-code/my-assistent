@@ -1,0 +1,18 @@
+# Secrets and local configuration
+.env
+!.env.example
+
+# Telegram local authorization/session files
+*.session
+*.session-journal
+
+# Python cache and local tooling files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local logs and generated QR image
+*.log
+telegram_qr.png
